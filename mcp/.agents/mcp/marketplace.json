@@ -19,6 +19,13 @@
       }
     },
     {
+      "name": "wechat",
+      "source": {
+        "source": "local",
+        "path": "./wechat"
+      }
+    },
+    {
       "name": "zhipu-web-search",
       "source": {
         "source": "local",

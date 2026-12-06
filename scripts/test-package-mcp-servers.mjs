@@ -6,6 +6,55 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import { publishMcpPackage, writePublishedPackageMetadata } from "./package-mcp-servers.mjs";
+import { readMcpRuntime, stagePythonMcp } from "./package-python-mcp.mjs";
+
+test("legacy Node MCPs need no runtime manifest and Python packages preserve their engine", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexts-mcp-engines-"));
+  try {
+    const definition = { id: "example", version: "0.1.0" };
+    await writeFile(join(root, "server.mjs"), "// node");
+    assert.equal((await readMcpRuntime(root, definition)).entrypoint, "server.mjs");
+    const runtime = { service: "example", version: "0.1.0", engine: "python", entrypoint: "server.py", pythonVersion: "3.12", pythonArchitecture: "x64" };
+    await writeFile(join(root, "server.py"), "# python");
+    await writeFile(join(root, "runtime.json"), JSON.stringify(runtime));
+    assert.deepEqual(await readMcpRuntime(root, definition), runtime);
+    await writeFile(join(root, "runtime.json"), JSON.stringify({ ...runtime, entrypoint: "../outside.py" }));
+    await assert.rejects(readMcpRuntime(root, definition), /Invalid MCP runtime/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("Python staging includes scripts, pinned requirements and upstream notices and uses build-time pip", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexts-mcp-python-"));
+  try {
+    const directory = join(root, "source");
+    const staging = join(root, "staging");
+    await mkdir(directory);
+    await mkdir(staging);
+    for (const file of ["server.py", "wechat_controller.py", "requirements.txt", "LICENSE", "NOTICE.md", "mcp.json"]) {
+      await writeFile(join(directory, file), file === "mcp.json" ? JSON.stringify({ id: "wechat", operations: [], package_sha256: "a".repeat(64) }) : file);
+    }
+    await writeFile(join(directory, "private.env"), "not a runtime file");
+    const calls = [];
+    const run = (program, args) => {
+      calls.push({ program, args });
+      return { status: 0, stdout: args.includes("-c") ? JSON.stringify({ version: "3.12", platform: "win32", bits: 64 }) : "", stderr: "" };
+    };
+    const item = { id: "wechat", directory, runtime: { pythonVersion: "3.12", pythonArchitecture: "x64" } };
+    await stagePythonMcp(item, staging, { python: "managed/python.exe", run });
+    assert.equal(await readFile(join(staging, "LICENSE"), "utf8"), "LICENSE");
+    assert.equal(await readFile(join(staging, "wechat_controller.py"), "utf8"), "wechat_controller.py");
+    assert.equal(JSON.parse(await readFile(join(staging, "mcp.json"), "utf8")).package_sha256, undefined);
+    await assert.rejects(readFile(join(staging, "private.env")), { code: "ENOENT" });
+    assert.equal(calls.length, 2);
+    assert.ok(calls[1].args.includes("--no-compile"));
+    assert.equal(calls[1].args[calls[1].args.indexOf("--target") + 1], join(staging, "runtime", "python"));
+    await assert.rejects(stagePythonMcp(item, staging, { python: "wrong.exe", run: () => ({ status: 0, stdout: JSON.stringify({ version: "3.14", platform: "win32", bits: 64 }) }) }), /Python 3.12/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test("publishes an MCP archive to the connected-app package endpoint", async () => {
   const root = await mkdtemp(join(tmpdir(), "nexts-mcp-publish-test-"));
@@ -55,6 +104,35 @@ test("writes published URL, SHA-256, and size back to mcp.json", async () => {
     assert.equal(definition.package_url, "https://s.nexts.test/extend/mcp/boss-zhipin/0.2.0/boss-zhipin-0.2.0.zip");
     assert.equal(definition.package_sha256, "a".repeat(64));
     assert.equal(definition.package_size_bytes, 18_982);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("publishes new Hub IDs after an explicit legacy entry-not-found response", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexts-mcp-new-id-"));
+  try {
+    const packagePath = join(root, "wechat.zip");
+    await writeFile(packagePath, "PK fixture");
+    const urls = [];
+    await publishMcpPackage({ id: "wechat", version: "0.1.0", packagePath }, {
+      apiBase: "https://nexts.test/api/v1", accessToken: "test", fetchImpl: async (url) => {
+        urls.push(url);
+        return urls.length === 1
+          ? new Response(JSON.stringify({ error: { code: "CONNECTED_APP_NOT_FOUND" } }), { status: 404 })
+          : new Response(JSON.stringify({ application: { applicationId: "ai.nexts.connector.wechat" } }));
+      },
+    });
+    assert.equal(urls.length, 2);
+    assert.ok(urls[1].endsWith("/ai.nexts.connector.wechat/package"));
+    let attempts = 0;
+    await assert.rejects(publishMcpPackage({ id: "wechat", version: "0.1.0", packagePath }, {
+      apiBase: "https://nexts.test/api/v1", accessToken: "test", fetchImpl: async () => {
+        attempts++;
+        return new Response(JSON.stringify({ error: { message: "server failure" } }), { status: 500 });
+      },
+    }));
+    assert.equal(attempts, 1);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

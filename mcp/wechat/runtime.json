@@ -1,0 +1,9 @@
+{
+  "service": "wechat",
+  "version": "0.1.0",
+  "engine": "python",
+  "entrypoint": "server.py",
+  "platforms": ["windows"],
+  "pythonVersion": "3.12",
+  "pythonArchitecture": "x64"
+}

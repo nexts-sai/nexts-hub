@@ -29,6 +29,25 @@ mcp/
 
 Generated `.tgz` files and temporary build output are ignored. Publish them as GitHub Release assets rather than committing binaries.
 
+## Packaged Python MCP servers
+
+`nexts_hub` ZIPs can declare `engine: "python"` and `entrypoint: "server.py"`
+in `runtime.json`. The service and version must match `mcp.json`. Include a
+`platforms` list for platform-specific dependencies. Existing Node packages keep
+`server.mjs` and may omit the engine field.
+
+Build Python packages on Windows with the Nexts managed interpreter using
+`node scripts/package-mcp-servers.mjs --mcp wechat --python <managed-python.exe>`.
+The packager vendors pinned requirements into `runtime/python` and includes the
+source attribution and licenses. The desktop verifies and extracts the ZIP,
+prepares managed Python, and launches `python -I -S -B -u server.py`. The bootstrap
+loads only the package's explicit dependency directory. Installation never runs
+pip or clones source. This requires a Nexts build with Python MCP package support.
+
+Publish through `scripts/package-mcp-servers.mjs --mcp wechat --publish`; the
+existing publisher writes the actual URL, SHA-256 and size into the catalog.
+Build archives under `dist/extend/mcp/` are generated artifacts, not Git files.
+
 ## Security and ownership
 
 - Credentials and OAuth tokens are never committed to this repository.

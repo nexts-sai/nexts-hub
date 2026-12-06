@@ -28,7 +28,7 @@
       "path": "./mcp",
       "registry": "./mcp/.agents/mcp/marketplace.json",
       "installTo": "mcp",
-      "hash": "sha256:0e01ec2cc059b57a3b57041efea99e160f29ad681a18d65e47b92d3ad57ebc61"
+      "hash": "sha256:e95b3e6056a5b12bb7d92ad160d68067015ac26d2dafb3eb340d19ee99086375"
     }
   }
 }

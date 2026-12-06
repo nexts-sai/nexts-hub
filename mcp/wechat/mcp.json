@@ -1,0 +1,64 @@
+{
+  "id": "wechat",
+  "display_name": "WeChat",
+  "description": "Send text messages to exact WeChat contact or group names through the signed-in Windows desktop client. Supports immediate sends, process-local delayed sends, and read-only connection status. Uses the Nexts managed Python runtime with dependencies included in the package. Keep WeChat logged in and avoid using the mouse or keyboard during a send. A completed keyboard action is reported as submitted, not independently verified delivery.",
+  "summary": "Send WeChat text messages from your Windows desktop.",
+  "homepage_url": "https://weixin.qq.com",
+  "repository_url": "https://github.com/1052666/WeChat-MCP-Server",
+  "icon_url": null,
+  "category": "Communication",
+  "tags": ["wechat", "weixin", "messaging", "windows"],
+  "publisher": "Nexts AI",
+  "verified": true,
+  "distribution_type": "nexts_hub",
+  "auth_types": ["no_auth"],
+  "version": "0.1.0",
+  "min_nexts_version": "0.3.1",
+  "kernel_api": "mcp-2025-03-26",
+  "transport": "stdio",
+  "command": null,
+  "args": [],
+  "env": {},
+  "url": null,
+  "headers": {},
+  "configuration_fields": [],
+  "operations": [
+    {
+      "name": "get_wechat_status",
+      "description": "Check the local WeChat window, version, and pending delayed sends without sending a message.",
+      "access": "read",
+      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "name": "send_wechat_message",
+      "description": "Submit one text message to an explicitly requested exact contact or group name. Requires a signed-in, visible WeChat window. Do not automatically retry an ambiguous result.",
+      "access": "write",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "contact_name": {"type": "string", "minLength": 1},
+          "message": {"type": "string", "minLength": 1}
+        },
+        "required": ["contact_name", "message"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "schedule_wechat_message",
+      "description": "Schedule one text submission while this MCP process remains running. Pending sends are lost when the process exits; this is not a persistent reminder service.",
+      "access": "write",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "contact_name": {"type": "string", "minLength": 1},
+          "message": {"type": "string", "minLength": 1},
+          "delay_seconds": {"type": "number", "minimum": 0, "maximum": 604800}
+        },
+        "required": ["contact_name", "message", "delay_seconds"],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "enabled_by_default": false,
+  "platforms": ["windows"]
+}

@@ -6,6 +6,7 @@ import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { packageDirectory } from "./package-extension.mjs";
 import { apiBaseUrl, authenticatePublisher, parseEnvFile, responseJson } from "./package-plugins.mjs";
+import { defaultBuildPython, readMcpRuntime, stagePythonMcp } from "./package-python-mcp.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sourceRoot = join(root, "mcp");
@@ -19,11 +20,16 @@ async function discover() {
     let definition;
     try {
       definition = JSON.parse(await readFile(join(directory, "mcp.json"), "utf8"));
-      await readFile(join(directory, "server.mjs"));
     } catch {
       continue;
     }
-    if (definition.distribution_type === "nexts_hub") items.push({ id: definition.id, version: definition.version, definition, directory });
+    if (definition.distribution_type === "nexts_hub") {
+      if (![definition.id, definition.version].every((value) => typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(value))) {
+        throw new Error("Invalid MCP package id or version");
+      }
+      const runtime = await readMcpRuntime(directory, definition);
+      items.push({ id: definition.id, version: definition.version, definition, directory, runtime });
+    }
   }
   return items.sort((left, right) => left.id.localeCompare(right.id));
 }
@@ -32,12 +38,20 @@ export async function publishMcpPackage(item, { apiBase, accessToken, fetchImpl 
   const form = new FormData();
   form.set("version", item.version);
   form.set("package", new Blob([await readFile(item.packagePath)], { type: "application/zip" }), basename(item.packagePath));
-  const applicationId = `cc.nexts.connector.${item.id}`;
-  return responseJson(await fetchImpl(`${apiBase}/admin/connected-apps/catalog/${encodeURIComponent(applicationId)}/package`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${accessToken}` },
-    body: form,
-  }), `Publish ${item.id}`);
+  const upload = (applicationId) => fetchImpl(`${apiBase}/admin/connected-apps/catalog/${encodeURIComponent(applicationId)}/package`, {
+    method: "POST", headers: { authorization: `Bearer ${accessToken}` }, body: form,
+  });
+  let response = await upload(`cc.nexts.connector.${item.id}`);
+  // Existing catalog entries retain cc.*; newly imported Hub entries use ai.*.
+  // Retry only the explicit pre-upload "entry not found" response, never an
+  // ambiguous transport/server failure after a package might have been stored.
+  if (response.status === 404) {
+    const body = await response.clone().json().catch(() => null);
+    if (body?.error?.code === "CONNECTED_APP_NOT_FOUND") {
+      response = await upload(`ai.nexts.connector.${item.id}`);
+    }
+  }
+  return responseJson(response, `Publish ${item.id}`);
 }
 
 export async function writePublishedPackageMetadata(item, release) {
@@ -67,6 +81,8 @@ export async function run(argv = process.argv.slice(2)) {
   const envIndex = argv.indexOf("--env-file");
   const apiIndex = argv.indexOf("--api-base");
   const outputIndex = argv.indexOf("--out");
+  const pythonIndex = argv.indexOf("--python");
+  const python = pythonIndex >= 0 ? resolve(argv[pythonIndex + 1]) : defaultBuildPython();
   const output = outputIndex >= 0 ? resolve(argv[outputIndex + 1]) : defaultOutput;
   const discovered = await discover();
   const selected = discovered.filter((item) => requested.length === 0 || requested.includes(item.id));
@@ -78,12 +94,14 @@ export async function run(argv = process.argv.slice(2)) {
     const runtimeDirectory = join(root, ".runtime", "mcp", item.id, item.version);
     await rm(runtimeDirectory, { recursive: true, force: true });
     await mkdir(runtimeDirectory, { recursive: true });
-    const runtimeFiles = (await readdir(item.directory)).filter((filename) => filename.endsWith(".mjs") || filename.endsWith(".yaml"));
-    for (const filename of runtimeFiles) await copyFile(join(item.directory, filename), join(runtimeDirectory, filename));
+    if (item.runtime.engine === "python") {
+      await stagePythonMcp(item, runtimeDirectory, { python });
+    } else {
+      const runtimeFiles = (await readdir(item.directory)).filter((filename) => filename.endsWith(".mjs") || filename.endsWith(".yaml"));
+      for (const filename of runtimeFiles) await copyFile(join(item.directory, filename), join(runtimeDirectory, filename));
+    }
     await writeFile(join(runtimeDirectory, "runtime.json"), `${JSON.stringify({
-      service: item.id,
-      version: item.version,
-      entrypoint: "server.mjs",
+      ...item.runtime,
       configurationFields: item.definition.configuration_fields.map((field) => ({
         key: field.key,
         label: field.label,
