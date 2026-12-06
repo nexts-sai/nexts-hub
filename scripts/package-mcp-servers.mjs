@@ -6,7 +6,7 @@ import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { packageDirectory } from "./package-extension.mjs";
 import { apiBaseUrl, authenticatePublisher, parseEnvFile, responseJson } from "./package-plugins.mjs";
-import { defaultBuildPython, readMcpRuntime, stagePythonMcp } from "./package-python-mcp.mjs";
+import { defaultBuildPython, readMcpRuntime, stagePythonMcp, writePackagedMcpManifest } from "./package-python-mcp.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sourceRoot = join(root, "mcp");
@@ -94,25 +94,30 @@ export async function run(argv = process.argv.slice(2)) {
     const runtimeDirectory = join(root, ".runtime", "mcp", item.id, item.version);
     await rm(runtimeDirectory, { recursive: true, force: true });
     await mkdir(runtimeDirectory, { recursive: true });
-    if (item.runtime.engine === "python" || item.runtime.pythonVersion) {
+    if (item.runtime.engine === "python") {
       await stagePythonMcp(item, runtimeDirectory, { python });
     } else {
       const runtimeFiles = (await readdir(item.directory)).filter((filename) => filename.endsWith(".mjs") || filename.endsWith(".yaml"));
       for (const filename of runtimeFiles) await copyFile(join(item.directory, filename), join(runtimeDirectory, filename));
     }
-    await writeFile(join(runtimeDirectory, "runtime.json"), `${JSON.stringify({
-      ...item.runtime,
-      configurationFields: item.definition.configuration_fields.map((field) => ({
-        key: field.key,
-        label: field.label,
-        target: field.target,
-        targetKey: field.target_key,
-        required: field.required,
-        secret: field.secret,
-        placeholder: field.placeholder,
-        description: field.description,
-      })),
-    }, null, 2)}\n`, "utf8");
+    if (item.definition.runtime !== undefined) {
+      await writePackagedMcpManifest(runtimeDirectory, item.definition);
+    } else {
+      // Preserve the manifest contract for existing Node and Python packages.
+      await writeFile(join(runtimeDirectory, "runtime.json"), `${JSON.stringify({
+        ...item.runtime,
+        configurationFields: item.definition.configuration_fields.map((field) => ({
+          key: field.key,
+          label: field.label,
+          target: field.target,
+          targetKey: field.target_key,
+          required: field.required,
+          secret: field.secret,
+          placeholder: field.placeholder,
+          description: field.description,
+        })),
+      }, null, 2)}\n`, "utf8");
+    }
     const packagePath = join(output, item.id, item.version, `${item.id}-${item.version}.zip`);
     const sizeBytes = await packageDirectory(runtimeDirectory, packagePath);
     item.packagePath = packagePath;

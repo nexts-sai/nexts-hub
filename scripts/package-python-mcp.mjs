@@ -4,11 +4,26 @@ import { join } from "node:path";
 
 export async function readMcpRuntime(directory, definition) {
   let runtime;
-  try {
-    runtime = JSON.parse(await readFile(join(directory, "runtime.json"), "utf8"));
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    runtime = { service: definition.id, version: definition.version, entrypoint: "server.mjs" };
+  if (definition.runtime !== undefined) {
+    if (!definition.runtime || typeof definition.runtime !== "object" || Array.isArray(definition.runtime)) {
+      throw new Error(`Invalid MCP runtime metadata for ${definition.id}@${definition.version}`);
+    }
+    runtime = {
+      service: definition.id,
+      version: definition.version,
+      engine: definition.runtime.engine ?? "node",
+      entrypoint: definition.runtime.entrypoint,
+      platforms: definition.platforms ?? [],
+      pythonVersion: definition.runtime.python_version,
+      pythonArchitecture: definition.runtime.python_architecture,
+    };
+  } else {
+    try {
+      runtime = JSON.parse(await readFile(join(directory, "runtime.json"), "utf8"));
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      runtime = { service: definition.id, version: definition.version, entrypoint: "server.mjs" };
+    }
   }
   const engine = runtime.engine ?? "node";
   const entrypoint = { node: "server.mjs", python: "server.py" }[engine];
@@ -17,6 +32,13 @@ export async function readMcpRuntime(directory, definition) {
   }
   await readFile(join(directory, entrypoint));
   return runtime;
+}
+
+export async function writePackagedMcpManifest(directory, definition) {
+  // Publication metadata cannot participate in the archive that it hashes.
+  const catalog = { ...definition };
+  for (const key of ["package_url", "package_sha256", "package_size_bytes"]) delete catalog[key];
+  await writeFile(join(directory, "mcp.json"), `${JSON.stringify(catalog, null, 2)}\n`, "utf8");
 }
 
 export function defaultBuildPython(env = process.env) {
@@ -33,13 +55,10 @@ export async function stagePythonMcp(item, runtimeDirectory, { python, run = spa
   if (detected.version !== item.runtime.pythonVersion || detected.platform !== "win32" || detected.bits !== 64 || item.runtime.pythonArchitecture !== "x64") {
     throw new Error(`Build ${item.id} with the Nexts managed Windows x64 Python ${item.runtime.pythonVersion}; received ${JSON.stringify(detected)}`);
   }
-  const files = (await readdir(item.directory)).filter((name) => name.endsWith(".py") || name.endsWith(".mjs") || ["mcp.json", "requirements.txt", "LICENSE", "NOTICE.md"].includes(name));
+  const files = (await readdir(item.directory)).filter((name) => name.endsWith(".py") || ["mcp.json", "requirements.txt", "LICENSE", "NOTICE.md"].includes(name));
   for (const file of files) await copyFile(join(item.directory, file), join(runtimeDirectory, file));
-  // Publication metadata must not participate in the archive that it hashes.
-  // Keep the catalog's tool definitions, but avoid a self-referential digest.
   const catalog = JSON.parse(await readFile(join(item.directory, "mcp.json"), "utf8"));
-  for (const key of ["package_url", "package_sha256", "package_size_bytes"]) delete catalog[key];
-  await writeFile(join(runtimeDirectory, "mcp.json"), `${JSON.stringify(catalog, null, 2)}\n`, "utf8");
+  await writePackagedMcpManifest(runtimeDirectory, catalog);
   const dependencies = join(runtimeDirectory, "runtime", "python");
   await mkdir(dependencies, { recursive: true });
   const installed = run(python, ["-I", "-m", "pip", "install", "--disable-pip-version-check", "--no-compile", "--no-warn-script-location", "--target", dependencies, "-r", join(item.directory, "requirements.txt")], { encoding: "utf8", windowsHide: true, maxBuffer: 16 * 1024 * 1024 });

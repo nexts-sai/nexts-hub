@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import { publishMcpPackage, writePublishedPackageMetadata } from "./package-mcp-servers.mjs";
-import { readMcpRuntime, stagePythonMcp } from "./package-python-mcp.mjs";
+import { readMcpRuntime, stagePythonMcp, writePackagedMcpManifest } from "./package-python-mcp.mjs";
 
 test("legacy Node MCPs need no runtime manifest and Python packages preserve their engine", async () => {
   const root = await mkdtemp(join(tmpdir(), "nexts-mcp-engines-"));
@@ -18,9 +18,6 @@ test("legacy Node MCPs need no runtime manifest and Python packages preserve the
     await writeFile(join(root, "server.py"), "# python");
     await writeFile(join(root, "runtime.json"), JSON.stringify(runtime));
     assert.deepEqual(await readMcpRuntime(root, definition), runtime);
-    const compatible = { ...runtime, engine: "node", entrypoint: "server.mjs" };
-    await writeFile(join(root, "runtime.json"), JSON.stringify(compatible));
-    assert.deepEqual(await readMcpRuntime(root, definition), compatible);
     await writeFile(join(root, "runtime.json"), JSON.stringify({ ...runtime, entrypoint: "../outside.py" }));
     await assert.rejects(readMcpRuntime(root, definition), /Invalid MCP runtime/);
   } finally {
@@ -28,7 +25,37 @@ test("legacy Node MCPs need no runtime manifest and Python packages preserve the
   }
 });
 
-test("Python staging includes scripts, pinned requirements and upstream notices and uses build-time pip", async () => {
+test("mcp.json owns the launch metadata and overrides a legacy runtime manifest", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexts-mcp-manifest-"));
+  try {
+    const definition = {
+      id: "example", version: "0.1.0", platforms: ["windows"],
+      runtime: { engine: "python", entrypoint: "server.py", python_version: "3.12", python_architecture: "x64" },
+      package_url: "https://example.test/archive.zip", package_sha256: "a".repeat(64), package_size_bytes: 20,
+    };
+    await writeFile(join(root, "server.py"), "# python");
+    const runtime = await readMcpRuntime(root, definition);
+    assert.equal(runtime.engine, "python");
+    assert.equal(runtime.pythonVersion, "3.12");
+    assert.deepEqual(runtime.platforms, ["windows"]);
+    await writePackagedMcpManifest(root, definition);
+    const packaged = JSON.parse(await readFile(join(root, "mcp.json"), "utf8"));
+    assert.deepEqual(packaged.runtime, definition.runtime);
+    assert.equal(packaged.package_url, undefined);
+    assert.equal(packaged.package_sha256, undefined);
+    assert.equal(packaged.package_size_bytes, undefined);
+    await assert.rejects(readFile(join(root, "runtime.json")), { code: "ENOENT" });
+    await writeFile(join(root, "runtime.json"), JSON.stringify({ service: "other", version: "9", entrypoint: "server.mjs" }));
+    assert.deepEqual(await readMcpRuntime(root, definition), runtime);
+    for (const invalid of [null, [], { engine: "shell", entrypoint: "server.py" }, { engine: "python", entrypoint: "../server.py" }]) {
+      await assert.rejects(readMcpRuntime(root, { ...definition, runtime: invalid }), /Invalid MCP runtime/);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("Python staging bundles dependencies at build time and excludes Node launchers", async () => {
   const root = await mkdtemp(join(tmpdir(), "nexts-mcp-python-"));
   try {
     const directory = join(root, "source");
@@ -44,11 +71,12 @@ test("Python staging includes scripts, pinned requirements and upstream notices 
       calls.push({ program, args });
       return { status: 0, stdout: args.includes("-c") ? JSON.stringify({ version: "3.12", platform: "win32", bits: 64 }) : "", stderr: "" };
     };
-    const item = { id: "wechat", directory, runtime: { pythonVersion: "3.12", pythonArchitecture: "x64" } };
+    const item = { id: "wechat", directory, runtime: { engine: "python", pythonVersion: "3.12", pythonArchitecture: "x64" } };
     await stagePythonMcp(item, staging, { python: "managed/python.exe", run });
     assert.equal(await readFile(join(staging, "LICENSE"), "utf8"), "LICENSE");
     assert.equal(await readFile(join(staging, "wechat_controller.py"), "utf8"), "wechat_controller.py");
-    assert.equal(await readFile(join(staging, "server.mjs"), "utf8"), "server.mjs");
+    assert.equal(await readFile(join(staging, "server.py"), "utf8"), "server.py");
+    await assert.rejects(readFile(join(staging, "server.mjs")), { code: "ENOENT" });
     assert.equal(JSON.parse(await readFile(join(staging, "mcp.json"), "utf8")).package_sha256, undefined);
     await assert.rejects(readFile(join(staging, "private.env")), { code: "ENOENT" });
     assert.equal(calls.length, 2);

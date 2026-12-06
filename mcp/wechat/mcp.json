@@ -23,6 +23,12 @@
   "min_nexts_version": "0.3.1",
   "kernel_api": "mcp-2025-03-26",
   "transport": "stdio",
+  "runtime": {
+    "engine": "python",
+    "entrypoint": "server.py",
+    "python_version": "3.12",
+    "python_architecture": "x64"
+  },
   "command": null,
   "args": [],
   "env": {},
@@ -97,7 +103,7 @@
   "platforms": [
     "windows"
   ],
-  "package_url": "https://s.nexts.cc/extend/mcp/wechat/0.1.0/wechat-0.1.0-3352ca24dd0346ec.zip",
-  "package_sha256": "3352ca24dd0346ec35bc413994f5de2b52dd859835c126fb867215d89e2e17c7",
-  "package_size_bytes": 7399168
+  "package_url": "https://s.nexts.cc/extend/mcp/wechat/0.1.0/wechat-0.1.0-python-6d755da5ac87a200.zip",
+  "package_sha256": "6d755da5ac87a2009813c523be0fc96ec1018c352e924143708e924f2727e109",
+  "package_size_bytes": 7395811
 }

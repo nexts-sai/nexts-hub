@@ -31,22 +31,41 @@ Generated `.tgz` files and temporary build output are ignored. Publish them as G
 
 ## Packaged Python MCP servers
 
-`nexts_hub` ZIPs can declare `engine: "python"` and `entrypoint: "server.py"`
-in `runtime.json`. The service and version must match `mcp.json`. Include a
-`platforms` list for platform-specific dependencies. Existing Node packages keep
-`server.mjs` and may omit the engine field.
+`mcp.json` is the manifest for both the catalog entry and its `nexts_hub` ZIP.
+Declare the package launch settings in its `runtime` object:
+
+```json
+{
+  "id": "wechat",
+  "version": "0.1.0",
+  "platforms": ["windows"],
+  "runtime": {
+    "engine": "python",
+    "entrypoint": "server.py",
+    "python_version": "3.12",
+    "python_architecture": "x64"
+  }
+}
+```
+
+Keep the other required catalog fields in the same manifest. The package builder
+omits publication URL/hash/size from the archived copy to avoid a self-referential
+digest. The installer validates the manifest ID, version, engine, entrypoint and
+platform. No separate `runtime.json` is generated for this layout. Existing
+packages with `runtime.json` remain supported when `mcp.json` has no `runtime`.
+Node packages use `engine: "node"` and `entrypoint: "server.mjs"`; older Node
+runtime manifests may omit the engine field.
 
 Build Python packages on Windows with the Nexts managed interpreter using
 `node scripts/package-mcp-servers.mjs --mcp wechat --python <managed-python.exe>`.
-The packager vendors pinned requirements into `runtime/python` and includes the
-source attribution and licenses. The desktop verifies and extracts the ZIP,
+The packager vendors pinned requirements into `runtime/python`.
+The desktop verifies and extracts the ZIP,
 prepares managed Python, and launches `python -I -S -B -u server.py`. The bootstrap
 loads only the package's explicit dependency directory. Installation never runs
-pip or clones source. Native `engine: "python"` requires a Nexts build with
-Python MCP package support. To support existing clients, keep `engine: "node"`
-and `entrypoint: "server.mjs"`, add `pythonVersion` and `pythonArchitecture`, and
-include a Node launcher that starts the managed Python interpreter. WeChat uses
-this compatible layout; the packager still bundles its Python dependencies.
+pip or clones source. Native Python packages require a Nexts build with
+Python MCP package support. WeChat uses this native layout and contains no Node
+launcher. Node is used by this repository's build tooling, not to start the
+installed Python MCP. Existing Node MCP packages retain their own launch path.
 
 Publish through `scripts/package-mcp-servers.mjs --mcp wechat --publish`; the
 existing publisher writes the actual URL, SHA-256 and size into the catalog.
