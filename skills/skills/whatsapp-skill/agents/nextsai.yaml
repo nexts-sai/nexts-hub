@@ -1,0 +1,4 @@
+interface:
+  display_name: "WhatsApp"
+  short_description: "Send WhatsApp messages and media; manage contacts, groups, polls, and channels"
+  default_prompt: "Use $whatsapp-skill to help me with WhatsApp messages, groups, or channels."

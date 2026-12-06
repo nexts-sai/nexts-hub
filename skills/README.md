@@ -13,6 +13,7 @@ This repository defines the NextsAI skill catalog shape: skills live under `skil
 - `meeting-minutes` - Turn notes or transcripts into structured meeting minutes.
 - `resume-screen` - Score resumes against a job description.
 - `skill-creator` - Create and maintain effective skills.
+- [`whatsapp-skill`](skills/whatsapp-skill/SKILL.md) - WhatsApp messaging, media, stickers, locations, contacts, groups, polls, and channels with multiple account sessions.
 
 Plugin-bundled skills live in the plugins catalog under `plugins/<plugin-name>/skills/`; they are not duplicated here.
 

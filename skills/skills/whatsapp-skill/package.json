@@ -1,0 +1,18 @@
+{
+  "name": "whatsapp-skill",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WhatsApp Web messaging, media, groups, polls and channels for Nexts",
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "whatsapp_skill.js",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node whatsapp_skill.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "qrcode-terminal": "0.12.0",
+    "whatsapp-web.js": "1.34.8"
+  }
+}

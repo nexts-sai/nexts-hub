@@ -94,6 +94,13 @@
         "source": "local",
         "path": "./skills/skill-creator"
       }
+    },
+    {
+      "name": "whatsapp-skill",
+      "source": {
+        "source": "local",
+        "path": "./skills/whatsapp-skill"
+      }
     }
   ]
 }

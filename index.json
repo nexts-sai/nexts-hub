@@ -3,11 +3,11 @@
   "description": "Unified content hub for Nexts: skills, plugins, assistants, and MCP servers.",
   "categories": {
     "skills": {
-      "version": 11,
+      "version": 12,
       "path": "./skills/skills",
       "registry": "./skills/.agents/skills/marketplace.json",
       "installTo": "skills",
-      "hash": "sha256:854e2ff4fb78b986e7b070e9de4dc703c86b358b6c52fb0c360e769ae62b8d7d"
+      "hash": "sha256:2efde6cc117f76c546d4a4a2fb0e51d2e840eaf8590552b437b153e63337fb81"
     },
     "plugins": {
       "version": 13,
