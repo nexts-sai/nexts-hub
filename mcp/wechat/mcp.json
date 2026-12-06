@@ -7,11 +7,18 @@
   "repository_url": "https://github.com/1052666/WeChat-MCP-Server",
   "icon_url": null,
   "category": "Communication",
-  "tags": ["wechat", "weixin", "messaging", "windows"],
+  "tags": [
+    "wechat",
+    "weixin",
+    "messaging",
+    "windows"
+  ],
   "publisher": "Nexts AI",
   "verified": true,
   "distribution_type": "nexts_hub",
-  "auth_types": ["no_auth"],
+  "auth_types": [
+    "no_auth"
+  ],
   "version": "0.1.0",
   "min_nexts_version": "0.3.1",
   "kernel_api": "mcp-2025-03-26",
@@ -27,7 +34,11 @@
       "name": "get_wechat_status",
       "description": "Check the local WeChat window, version, and pending delayed sends without sending a message.",
       "access": "read",
-      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
     },
     {
       "name": "send_wechat_message",
@@ -36,10 +47,19 @@
       "input_schema": {
         "type": "object",
         "properties": {
-          "contact_name": {"type": "string", "minLength": 1},
-          "message": {"type": "string", "minLength": 1}
+          "contact_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          }
         },
-        "required": ["contact_name", "message"],
+        "required": [
+          "contact_name",
+          "message"
+        ],
         "additionalProperties": false
       }
     },
@@ -50,15 +70,34 @@
       "input_schema": {
         "type": "object",
         "properties": {
-          "contact_name": {"type": "string", "minLength": 1},
-          "message": {"type": "string", "minLength": 1},
-          "delay_seconds": {"type": "number", "minimum": 0, "maximum": 604800}
+          "contact_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "delay_seconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 604800
+          }
         },
-        "required": ["contact_name", "message", "delay_seconds"],
+        "required": [
+          "contact_name",
+          "message",
+          "delay_seconds"
+        ],
         "additionalProperties": false
       }
     }
   ],
   "enabled_by_default": false,
-  "platforms": ["windows"]
+  "platforms": [
+    "windows"
+  ],
+  "package_url": "https://s.nexts.cc/extend/mcp/wechat/0.1.0/wechat-0.1.0.zip?sha256=cf343d7803606b5e9368a3568676f9dbb67ea2a62bf600ab2eff1f88a7a88fdf",
+  "package_sha256": "cf343d7803606b5e9368a3568676f9dbb67ea2a62bf600ab2eff1f88a7a88fdf",
+  "package_size_bytes": 7397764
 }
