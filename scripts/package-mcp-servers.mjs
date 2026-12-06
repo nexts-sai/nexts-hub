@@ -94,7 +94,7 @@ export async function run(argv = process.argv.slice(2)) {
     const runtimeDirectory = join(root, ".runtime", "mcp", item.id, item.version);
     await rm(runtimeDirectory, { recursive: true, force: true });
     await mkdir(runtimeDirectory, { recursive: true });
-    if (item.runtime.engine === "python") {
+    if (item.runtime.engine === "python" || item.runtime.pythonVersion) {
       await stagePythonMcp(item, runtimeDirectory, { python });
     } else {
       const runtimeFiles = (await readdir(item.directory)).filter((filename) => filename.endsWith(".mjs") || filename.endsWith(".yaml"));

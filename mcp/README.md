@@ -42,7 +42,11 @@ The packager vendors pinned requirements into `runtime/python` and includes the
 source attribution and licenses. The desktop verifies and extracts the ZIP,
 prepares managed Python, and launches `python -I -S -B -u server.py`. The bootstrap
 loads only the package's explicit dependency directory. Installation never runs
-pip or clones source. This requires a Nexts build with Python MCP package support.
+pip or clones source. Native `engine: "python"` requires a Nexts build with
+Python MCP package support. To support existing clients, keep `engine: "node"`
+and `entrypoint: "server.mjs"`, add `pythonVersion` and `pythonArchitecture`, and
+include a Node launcher that starts the managed Python interpreter. WeChat uses
+this compatible layout; the packager still bundles its Python dependencies.
 
 Publish through `scripts/package-mcp-servers.mjs --mcp wechat --publish`; the
 existing publisher writes the actual URL, SHA-256 and size into the catalog.

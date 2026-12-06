@@ -18,6 +18,9 @@ test("legacy Node MCPs need no runtime manifest and Python packages preserve the
     await writeFile(join(root, "server.py"), "# python");
     await writeFile(join(root, "runtime.json"), JSON.stringify(runtime));
     assert.deepEqual(await readMcpRuntime(root, definition), runtime);
+    const compatible = { ...runtime, engine: "node", entrypoint: "server.mjs" };
+    await writeFile(join(root, "runtime.json"), JSON.stringify(compatible));
+    assert.deepEqual(await readMcpRuntime(root, definition), compatible);
     await writeFile(join(root, "runtime.json"), JSON.stringify({ ...runtime, entrypoint: "../outside.py" }));
     await assert.rejects(readMcpRuntime(root, definition), /Invalid MCP runtime/);
   } finally {
@@ -32,7 +35,7 @@ test("Python staging includes scripts, pinned requirements and upstream notices 
     const staging = join(root, "staging");
     await mkdir(directory);
     await mkdir(staging);
-    for (const file of ["server.py", "wechat_controller.py", "requirements.txt", "LICENSE", "NOTICE.md", "mcp.json"]) {
+    for (const file of ["server.mjs", "server.py", "wechat_controller.py", "requirements.txt", "LICENSE", "NOTICE.md", "mcp.json"]) {
       await writeFile(join(directory, file), file === "mcp.json" ? JSON.stringify({ id: "wechat", operations: [], package_sha256: "a".repeat(64) }) : file);
     }
     await writeFile(join(directory, "private.env"), "not a runtime file");
@@ -45,6 +48,7 @@ test("Python staging includes scripts, pinned requirements and upstream notices 
     await stagePythonMcp(item, staging, { python: "managed/python.exe", run });
     assert.equal(await readFile(join(staging, "LICENSE"), "utf8"), "LICENSE");
     assert.equal(await readFile(join(staging, "wechat_controller.py"), "utf8"), "wechat_controller.py");
+    assert.equal(await readFile(join(staging, "server.mjs"), "utf8"), "server.mjs");
     assert.equal(JSON.parse(await readFile(join(staging, "mcp.json"), "utf8")).package_sha256, undefined);
     await assert.rejects(readFile(join(staging, "private.env")), { code: "ENOENT" });
     assert.equal(calls.length, 2);

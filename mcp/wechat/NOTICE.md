@@ -9,7 +9,8 @@ Nexts integration version: 0.1.0. This is a Nexts-maintained adaptation, not an
 official Tencent integration or an upstream release.
 
 Changes include a stdlib MCP transport with correct notification/ping handling,
-Nexts managed-Python packaging, a read-only status tool, serialized desktop
+Nexts managed-Python packaging with a Node entrypoint for existing clients,
+a read-only status tool, serialized desktop
 operations, main-process version detection, focus-loss checks and explicit
 unverified-submission results. The upstream mouse/keyboard sending approach is
 retained. Python dependency licenses are included with their package metadata.

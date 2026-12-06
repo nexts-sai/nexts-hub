@@ -2,11 +2,12 @@
 
 Windows-only WeChat text messaging through the signed-in desktop client.
 
-Install from the Nexts MCP catalog. Nexts downloads a verified ZIP and prepares
-its managed Python runtime automatically. The ZIP includes the Python scripts
-and dependencies; users do not install Python or pip, clone GitHub, or download
-a separate WeChat-MCP application. An updated Nexts build with Python MCP package
-support is required. The package targets managed CPython 3.12 x64.
+Install from the Nexts MCP catalog using the existing built-in runtime. The
+package keeps the `server.mjs` entrypoint accepted by current Nexts installers;
+that small launcher starts Python from the Nexts primary runtime. The ZIP
+includes the Python scripts and dependencies. Users do not install Python or
+pip, clone GitHub, recompile Nexts, or download a separate WeChat-MCP application.
+The package targets managed CPython 3.12 x64, including runtime bundle 1.0.3.
 
 Tools: `get_wechat_status`, `send_wechat_message`, `schedule_wechat_message`.
 Use exact contact/group names and keep WeChat logged in. Sends use the foreground
