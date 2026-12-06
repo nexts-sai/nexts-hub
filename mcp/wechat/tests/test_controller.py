@@ -4,7 +4,9 @@ import logging
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, patch, call
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 class ControllerTests(unittest.TestCase):
@@ -42,6 +44,78 @@ class ControllerTests(unittest.TestCase):
         self.assertFalse(self.controller._send_text_nt("hello"))
         self.controller._paste_text_via_clipboard.assert_not_called()
         self.modules["pyautogui"].press.assert_not_called()
+
+    def test_file_transfer_search_selects_functions_without_pressing_enter(self):
+        self.modules["win32gui"].GetForegroundWindow.return_value = 123
+        self.controller._select_file_transfer_function = Mock(return_value=True)
+        with patch.object(self.module.time, "sleep"):
+            self.assertTrue(self.controller._search_contact_nt("文件传输助手"))
+        self.controller._select_file_transfer_function.assert_called_once_with(123)
+        self.assertNotIn(call("enter"), self.modules["pyautogui"].press.call_args_list)
+
+    def test_unknown_function_result_does_not_click(self):
+        self.modules["win32gui"].GetForegroundWindow.return_value = 123
+        with patch.object(self.module.wechat_ui, "read_window", return_value={"width": 500, "height": 500, "lines": []}):
+            self.assertFalse(self.controller._select_file_transfer_function(123))
+        self.modules["pyautogui"].click.assert_not_called()
+
+    def test_ordinary_contact_search_still_uses_enter(self):
+        self.modules["win32gui"].GetForegroundWindow.return_value = 123
+        with patch.object(self.module.time, "sleep"):
+            self.assertTrue(self.controller._search_contact_nt("safran"))
+        self.assertIn(call("enter"), self.modules["pyautogui"].press.call_args_list)
+
+    def prepare_file_send(self):
+        self.modules["win32gui"].GetForegroundWindow.return_value = 123
+        self.controller._find_and_click_input_box = Mock(return_value=True)
+        self.controller._input_is_empty = Mock(return_value=True)
+        self.controller._is_owned_wechat_window = Mock(return_value=True)
+        self.controller._click_ocr_result = Mock(return_value=True)
+
+    def test_files_use_one_paste_and_one_recipient_checked_confirmation(self):
+        self.prepare_file_send()
+        with patch.object(self.module, "ClipboardLease") as lease, patch.object(self.module.time, "sleep"), \
+                patch.object(self.module.wechat_ui, "read_window", return_value={"fixture": True}), \
+                patch.object(self.module.wechat_ui, "find_attachment_send_button", return_value={"button": True}) as find:
+            result = self.controller._send_files_nt("safran", ["C:\\图片.png"], 123)
+        self.assertTrue(result["ok"])
+        lease.return_value.set_files.assert_called_once_with(["C:\\图片.png"])
+        find.assert_called_once_with({"fixture": True}, "safran")
+        self.modules["pyautogui"].hotkey.assert_called_once_with("ctrl", "v")
+        self.modules["pyautogui"].press.assert_not_called()
+        self.controller._click_ocr_result.assert_called_once()
+        self.controller._restore_clipboard.assert_called_once_with(lease.return_value)
+
+    def test_files_leave_unknown_preview_for_manual_inspection(self):
+        self.prepare_file_send()
+        with patch.object(self.module, "ClipboardLease"), patch.object(self.module.time, "sleep"), \
+                patch.object(self.module.wechat_ui, "read_window", return_value={}), \
+                patch.object(self.module.wechat_ui, "find_attachment_send_button", return_value=None):
+            result = self.controller._send_files_nt("safran", ["C:\\test.txt"], 123)
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["draft_left_open"])
+        self.assertFalse(result["submission_attempted"])
+        self.controller._click_ocr_result.assert_not_called()
+
+    def test_files_stop_if_another_app_gets_focus_after_paste(self):
+        self.prepare_file_send()
+        self.controller._is_owned_wechat_window.return_value = False
+        with patch.object(self.module, "ClipboardLease"), patch.object(self.module.time, "sleep"), \
+                patch.object(self.module.wechat_ui, "read_window") as read:
+            result = self.controller._send_files_nt("safran", ["C:\\test.txt"], 123)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["reason"], "focus_changed_after_paste")
+        read.assert_not_called()
+        self.controller._click_ocr_result.assert_not_called()
+
+    def test_existing_draft_is_not_replaced_or_sent(self):
+        self.prepare_file_send()
+        self.controller._input_is_empty.return_value = False
+        with patch.object(self.module, "ClipboardLease") as lease:
+            result = self.controller._send_files_nt("safran", ["C:\\test.txt"], 123)
+        self.assertFalse(result["ok"])
+        lease.return_value.set_files.assert_not_called()
+        self.modules["pyautogui"].hotkey.assert_not_called()
 
 
 if __name__ == "__main__":

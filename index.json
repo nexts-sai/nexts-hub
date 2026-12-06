@@ -24,11 +24,11 @@
       "hash": "sha256:e3d397666b775c83eba72998c9c9743669655c48e2981aad17b6da6c8ad5dd92"
     },
     "mcp": {
-      "version": 7,
+      "version": 8,
       "path": "./mcp",
       "registry": "./mcp/.agents/mcp/marketplace.json",
       "installTo": "mcp",
-      "hash": "sha256:9567241a184b779cd27d4c2fce4423164bd8182ea0925c22e6d5ff7fc651aeee"
+      "hash": "sha256:e004cf2e6102da51a393ada42e5c2b25efe153d7e769c8d73c08ba849307a415"
     }
   }
 }

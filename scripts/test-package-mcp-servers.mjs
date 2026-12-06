@@ -62,7 +62,7 @@ test("Python staging bundles dependencies at build time and excludes Node launch
     const staging = join(root, "staging");
     await mkdir(directory);
     await mkdir(staging);
-    for (const file of ["server.mjs", "server.py", "wechat_controller.py", "requirements.txt", "LICENSE", "NOTICE.md", "mcp.json"]) {
+    for (const file of ["server.mjs", "server.py", "wechat_controller.py", "wechat_ocr.ps1", "requirements.txt", "LICENSE", "NOTICE.md", "mcp.json"]) {
       await writeFile(join(directory, file), file === "mcp.json" ? JSON.stringify({ id: "wechat", operations: [], package_sha256: "a".repeat(64) }) : file);
     }
     await writeFile(join(directory, "private.env"), "not a runtime file");
@@ -76,6 +76,7 @@ test("Python staging bundles dependencies at build time and excludes Node launch
     assert.equal(await readFile(join(staging, "LICENSE"), "utf8"), "LICENSE");
     assert.equal(await readFile(join(staging, "wechat_controller.py"), "utf8"), "wechat_controller.py");
     assert.equal(await readFile(join(staging, "server.py"), "utf8"), "server.py");
+    assert.equal(await readFile(join(staging, "wechat_ocr.ps1"), "utf8"), "wechat_ocr.ps1");
     await assert.rejects(readFile(join(staging, "server.mjs")), { code: "ENOENT" });
     assert.equal(JSON.parse(await readFile(join(staging, "mcp.json"), "utf8")).package_sha256, undefined);
     await assert.rejects(readFile(join(staging, "private.env")), { code: "ENOENT" });

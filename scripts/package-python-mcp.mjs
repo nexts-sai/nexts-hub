@@ -55,7 +55,7 @@ export async function stagePythonMcp(item, runtimeDirectory, { python, run = spa
   if (detected.version !== item.runtime.pythonVersion || detected.platform !== "win32" || detected.bits !== 64 || item.runtime.pythonArchitecture !== "x64") {
     throw new Error(`Build ${item.id} with the Nexts managed Windows x64 Python ${item.runtime.pythonVersion}; received ${JSON.stringify(detected)}`);
   }
-  const files = (await readdir(item.directory)).filter((name) => name.endsWith(".py") || ["mcp.json", "requirements.txt", "LICENSE", "NOTICE.md"].includes(name));
+  const files = (await readdir(item.directory)).filter((name) => name.endsWith(".py") || name.endsWith(".ps1") || ["mcp.json", "requirements.txt", "LICENSE", "NOTICE.md"].includes(name));
   for (const file of files) await copyFile(join(item.directory, file), join(runtimeDirectory, file));
   const catalog = JSON.parse(await readFile(join(item.directory, "mcp.json"), "utf8"));
   await writePackagedMcpManifest(runtimeDirectory, catalog);

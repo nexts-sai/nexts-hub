@@ -1,8 +1,8 @@
 {
   "id": "wechat",
   "display_name": "WeChat",
-  "description": "Send text messages to exact WeChat contact or group names through the signed-in Windows desktop client. Supports immediate sends, process-local delayed sends, and read-only connection status. Uses the Nexts managed Python runtime with dependencies included in the package. Keep WeChat logged in and avoid using the mouse or keyboard during a send. A completed keyboard action is reported as submitted, not independently verified delivery.",
-  "summary": "Send WeChat text messages from your Windows desktop.",
+  "description": "Send text, local images, and files to exact WeChat contact or group names through the signed-in Windows desktop client. Attachments use the native file clipboard and a recipient-checked send preview. File Transfer Assistant is selected under Functions instead of web suggestions. Supports process-local delayed text sends and read-only status. Uses Nexts managed Python and bundled dependencies. Keep WeChat logged in and avoid operating the desktop during a send. Submission is not independently verified delivery.",
+  "summary": "Send WeChat text, images, and files from your Windows desktop.",
   "homepage_url": "https://weixin.qq.com",
   "repository_url": "https://github.com/1052666/WeChat-MCP-Server",
   "icon_url": null,
@@ -19,7 +19,7 @@
   "auth_types": [
     "no_auth"
   ],
-  "version": "0.1.0",
+  "version": "0.1.1",
   "min_nexts_version": "0.3.1",
   "kernel_api": "mcp-2025-03-26",
   "transport": "stdio",
@@ -70,6 +70,35 @@
       }
     },
     {
+      "name": "send_wechat_files",
+      "description": "Submit 1 to 9 explicitly requested local images or files to an exact contact or group name using the Windows file clipboard and paste. Paths must be absolute existing local files, not folders or URLs. Requires an empty composer and a recognized recipient-labelled attachment confirmation. If a draft is left open or the outcome is uncertain, inspect WeChat and do not automatically retry. File Transfer Assistant is selected from the Functions section.",
+      "access": "write",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "contact_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "file_paths": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 9,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "contact_name",
+          "file_paths"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "schedule_wechat_message",
       "description": "Schedule one text submission while this MCP process remains running. Pending sends are lost when the process exits; this is not a persistent reminder service.",
       "access": "write",
@@ -103,7 +132,7 @@
   "platforms": [
     "windows"
   ],
-  "package_url": "https://s.nexts.cc/extend/mcp/wechat/0.1.0/wechat-0.1.0-python-6d755da5ac87a200.zip",
-  "package_sha256": "6d755da5ac87a2009813c523be0fc96ec1018c352e924143708e924f2727e109",
-  "package_size_bytes": 7395811
+  "package_url": "https://s.nexts.cc/extend/mcp/wechat/0.1.1/wechat-0.1.1-python-3ac327b8fd159fd5.zip",
+  "package_sha256": "3ac327b8fd159fd58059ed537414634085326229fd731206123cbf60c3be93c1",
+  "package_size_bytes": 7402875
 }

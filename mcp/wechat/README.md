@@ -1,6 +1,6 @@
-# WeChat MCP 0.1.0
+# WeChat MCP 0.1.1
 
-Windows-only WeChat text messaging through the signed-in desktop client.
+Windows-only WeChat text, image, and file messaging through the signed-in desktop client.
 
 Install from the Nexts MCP catalog using a client with native Python MCP package
 support. Its single `mcp.json` manifest declares `runtime.engine: "python"` and
@@ -14,13 +14,35 @@ Older clients that only accept `server.mjs` packages need a client update.
 This directory contains the maintained integration. Building or using it does
 not require a separate upstream checkout.
 
-Tools: `get_wechat_status`, `send_wechat_message`, `schedule_wechat_message`.
+Tools: `get_wechat_status`, `send_wechat_message`, `send_wechat_files`,
+`schedule_wechat_message`.
 Use exact contact/group names and keep WeChat logged in. Sends use the foreground
 desktop; do not operate the mouse or keyboard while a send is in progress.
-Delayed sends exist only while the MCP process is running.
+Delayed text sends exist only while the MCP process is running.
 
-The File Transfer Assistant search may put web suggestions before the system
-function. If search opens another window, the send stops and reports an error.
+For File Transfer Assistant, the server locates the exact result under Functions
+and checks the opened chat heading. It does not press Enter on the first web
+suggestion. This uses local Windows OCR through the Windows PowerShell included
+with the OS; screenshots are not uploaded. If that result cannot be identified,
+the operation stops.
+
+`send_wechat_files` accepts 1–9 existing absolute local file paths, including
+images. It places native file objects on the Windows clipboard, pastes them into
+an empty composer, and selects Send only after recognizing the recipient and
+the attachment confirmation. WeChat determines the image/file presentation.
+Folders, URLs, network shares, and duplicate files are rejected. Existing drafts
+are preserved. If the preview cannot be confirmed, the tool reports
+`needs_manual_confirmation`; inspect the draft before another attempt.
+
+Example tool arguments (replace the paths with actual files):
+
+```json
+{
+  "contact_name": "文件传输助手",
+  "file_paths": ["C:\\Users\\you\\Pictures\\photo.png", "C:\\Users\\you\\Documents\\report.pdf"]
+}
+```
+
 Successful keyboard submission is not independent delivery verification. Check
 the target chat when confirmation matters, and never blindly retry after an
 ambiguous outcome.

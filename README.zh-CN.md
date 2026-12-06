@@ -55,11 +55,13 @@ node scripts/package-plugins.mjs --all --publish --env-file /path/to/protected.e
 
 ## 维护约定
 
-MCP 安装包支持直接使用 Nexts 内置 Python 启动。[微信 MCP 0.1.0](mcp/wechat/README.md)
+MCP 安装包支持直接使用 Nexts 内置 Python 启动。[微信 MCP 0.1.1](mcp/wechat/README.md)
 仅使用一份 `mcp.json` 声明运行信息，包内包含 `server.py` 和 Python 依赖。
 客户端校验 ZIP 后，以 stdio 直接启动内置 Python，无需 Node 转接、在项目中安装 Node、
 执行 pip 或下载上游源码。客户端需具备原生 Python MCP 包支持，旧版客户端需要更新。
 清单格式与构建方法见 [MCP 文档](mcp/README.md)。
+
+微信 MCP 0.1.1 新增图片、文件的剪贴板粘贴发送，并从搜索结果的“功能”区域定位文件传输助手。
 
 - 新增技能:`skills/skills/<name>/SKILL.md`(参考 `skills/templates/`)。
 - 新增插件:`plugins/plugins/<name>/`,并在 `plugins/.agents/plugins/marketplace.json` 注册。

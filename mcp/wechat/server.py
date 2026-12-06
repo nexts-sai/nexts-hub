@@ -1,4 +1,4 @@
-"""Nexts WeChat MCP 0.1.0. Desktop actions remain local to this process."""
+"""Nexts WeChat MCP 0.1.1. Desktop actions remain local to this process."""
 import asyncio
 import json
 import logging
@@ -10,7 +10,7 @@ import struct
 import sys
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 PROTOCOL = "2025-03-26"
 LOG = logging.getLogger("nexts.wechat")
 _dll_directories = []
@@ -20,7 +20,7 @@ def prepare_runtime():
     if sys.platform != "win32" or struct.calcsize("P") != 8:
         raise RuntimeError("WeChat MCP requires Windows x64.")
     if sys.version_info[:2] != (3, 12):
-        raise RuntimeError("WeChat MCP 0.1.0 requires the Nexts managed Python 3.12 runtime.")
+        raise RuntimeError(f"WeChat MCP {VERSION} requires the Nexts managed Python 3.12 runtime.")
     dependencies = ROOT / "runtime" / "python"
     if not dependencies.is_dir():
         raise RuntimeError("The WeChat MCP package is incomplete: bundled Python dependencies are missing.")
@@ -94,6 +94,21 @@ class MCPServer:
         except Exception:
             LOG.exception("Delayed WeChat submission failed")
 
+    async def _send_files(self, contact, paths):
+        async with self.desktop_lock:
+            def send():
+                return asyncio.run(self._controller().send_files_message(contact, paths))
+            outcome = await asyncio.to_thread(send)
+        ok = isinstance(outcome, dict) and outcome.get("ok") is True
+        pending = isinstance(outcome, dict) and outcome.get("draft_left_open") and not outcome.get("submission_attempted")
+        return tool_result({
+            "status": "submitted" if ok else "needs_manual_confirmation" if pending else "failed",
+            "contact_name": contact, "file_paths": paths, "delivery_verified": False,
+            "details": outcome,
+            "message": ("The attachment send action completed; check the target chat to verify delivery." if ok
+                        else "Inspect the WeChat draft or preview before retrying; no automatic retry is safe."),
+        }, error=not ok)
+
     async def _call(self, params):
         name = params.get("name")
         tool = next((item for item in self.tools if item["name"] == name), None)
@@ -110,7 +125,13 @@ class MCPServer:
                 status = await asyncio.to_thread(lambda: self._controller().get_status())
             status["pending_scheduled_sends"] = len(self.tasks)
             return tool_result(status)
-        contact, message = arguments.get("contact_name"), arguments.get("message")
+        contact = arguments.get("contact_name")
+        if not isinstance(contact, str) or not contact.strip():
+            raise ValueError("contact_name must be a nonempty string")
+        if name == "send_wechat_files":
+            from wechat_clipboard import validate_file_paths
+            return await self._send_files(contact, validate_file_paths(arguments.get("file_paths")))
+        message = arguments.get("message")
         if not all(isinstance(value, str) and value.strip() for value in (contact, message)):
             raise ValueError("contact_name and message must be nonempty strings")
         if name == "send_wechat_message":
@@ -142,7 +163,7 @@ class MCPServer:
             return {**response, "result": {"protocolVersion": PROTOCOL,
                 "serverInfo": {"name": "nexts-wechat", "version": VERSION},
                 "capabilities": {"tools": {}},
-                "instructions": "Send only user-requested text to exact contact names. Desktop operations require visible signed-in WeChat. Submission is not verified delivery; do not automatically retry uncertain sends. Delayed sends are lost on process exit."}}
+                "instructions": "Send only user-requested text, images, or files to exact contact names. Use send_wechat_files with existing absolute local paths for attachments. Desktop operations require visible signed-in WeChat. If a preview needs manual confirmation, stop and let the user inspect it. Submission is not verified delivery; do not automatically retry uncertain sends. Delayed text sends are lost on process exit."}}
         if method == "ping":
             return {**response, "result": {}}
         if not self.initialized:

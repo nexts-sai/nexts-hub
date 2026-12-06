@@ -17,6 +17,8 @@ import win32con
 import win32gui
 import win32clipboard
 import win32process
+from wechat_clipboard import ClipboardLease, validate_file_paths
+import wechat_ui
 
 class WeChatController:
     """微信自动化操作控制器（仅 NT 版本）。"""
@@ -200,10 +202,6 @@ class WeChatController:
                 try:
                     pyautogui.click(int(click_x), int(click_y))
                     time.sleep(0.4)
-                    pyautogui.typewrite('a')
-                    time.sleep(0.1)
-                    pyautogui.press('backspace')
-                    time.sleep(0.1)
                     return True
                 except Exception:
                     continue
@@ -214,46 +212,25 @@ class WeChatController:
             self.logger.error(f"Failed to locate input box: {e}")
             return False
 
-    def _paste_text_via_clipboard(self, text: str) -> Optional[str]:
-        original_data: Optional[str] = None
-        win32clipboard.OpenClipboard()
+    def _paste_text_via_clipboard(self, text: str) -> ClipboardLease:
+        lease = ClipboardLease(win32clipboard)
+        lease.set_text(text)
         try:
-            try:
-                data = win32clipboard.GetClipboardData(win32clipboard.CF_UNICODETEXT)
-                if isinstance(data, str):
-                    original_data = data
-            except Exception:
-                original_data = None
-        finally:
-            win32clipboard.CloseClipboard()
+            pyautogui.hotkey('ctrl', 'a')
+            time.sleep(0.12)
+            pyautogui.press('delete')
+            time.sleep(0.25)
+            pyautogui.hotkey('ctrl', 'v')
+            time.sleep(0.6)
+            return lease
+        except Exception:
+            self._restore_clipboard(lease)
+            raise
 
-        pyautogui.hotkey('ctrl', 'a')
-        time.sleep(0.12)
-        pyautogui.press('delete')
-        time.sleep(0.25)
-
-        win32clipboard.OpenClipboard()
+    def _restore_clipboard(self, original_data: Optional[ClipboardLease]) -> None:
         try:
-            win32clipboard.EmptyClipboard()
-            win32clipboard.SetClipboardText(text, win32clipboard.CF_UNICODETEXT)
-        finally:
-            win32clipboard.CloseClipboard()
-
-        time.sleep(0.25)
-        pyautogui.hotkey('ctrl', 'v')
-        time.sleep(0.6)
-        return original_data
-
-    def _restore_clipboard(self, original_data: Optional[str]) -> None:
-        if not original_data:
-            return
-        try:
-            win32clipboard.OpenClipboard()
-            try:
-                win32clipboard.EmptyClipboard()
-                win32clipboard.SetClipboardText(original_data, win32clipboard.CF_UNICODETEXT)
-            finally:
-                win32clipboard.CloseClipboard()
+            if original_data is not None:
+                original_data.restore()
         except Exception:
             return
 
@@ -273,7 +250,8 @@ class WeChatController:
              self.logger.error("WeChat not focused, aborting search")
              return False
 
-        original_data: Optional[str] = None
+        original_data = None
+        self._last_search_error = None
         try:
             pyautogui.hotkey('ctrl', 'f')
             time.sleep(1.0)
@@ -284,6 +262,8 @@ class WeChatController:
 
             original_data = self._paste_text_via_clipboard(contact_name)
 
+            if wechat_ui.is_file_transfer(contact_name):
+                return self._select_file_transfer_function(hwnd)
             pyautogui.press('enter')
             time.sleep(1.0)
             # File Transfer Assistant can resolve to a web-search result. Never
@@ -297,6 +277,128 @@ class WeChatController:
             return False
         finally:
             self._restore_clipboard(original_data)
+
+    def _click_ocr_result(self, snapshot, line):
+        hwnd = snapshot["hwnd"]
+        if win32gui.GetForegroundWindow() != hwnd or tuple(win32gui.GetWindowRect(hwnd)) != tuple(snapshot["bounds"]):
+            return False
+        pyautogui.click(*wechat_ui.screen_point(snapshot, line))
+        return True
+
+    def _select_file_transfer_function(self, hwnd):
+        try:
+            if win32gui.GetForegroundWindow() != hwnd:
+                return False
+            snapshot = wechat_ui.read_window(hwnd)
+            result = wechat_ui.find_file_transfer_function(snapshot)
+            if result is None or not self._click_ocr_result(snapshot, result):
+                self._last_search_error = "file_transfer_function_not_found"
+                return False
+            time.sleep(0.8)
+            if win32gui.GetForegroundWindow() != hwnd:
+                return False
+            opened = wechat_ui.read_window(hwnd)
+            if not wechat_ui.file_transfer_chat_visible(opened, result["right"]):
+                self._last_search_error = "file_transfer_chat_not_confirmed"
+                return False
+            return True
+        except Exception as exc:
+            self._last_search_error = "file_transfer_function_unavailable"
+            self.logger.error("Cannot select the File Transfer function: %s", exc)
+            return False
+
+    def _is_owned_wechat_window(self, window, main_window):
+        if not window or win32process.GetWindowThreadProcessId(window)[1] != win32process.GetWindowThreadProcessId(main_window)[1]:
+            return False
+        for _ in range(8):
+            if window == main_window:
+                return True
+            window = win32gui.GetWindow(window, win32con.GW_OWNER)
+            if not window:
+                break
+        return False
+
+    def _input_is_empty(self, hwnd):
+        lease = ClipboardLease(win32clipboard)
+        lease.set_text("")
+        try:
+            if win32gui.GetForegroundWindow() != hwnd:
+                return False
+            pyautogui.hotkey('ctrl', 'a')
+            pyautogui.hotkey('ctrl', 'c')
+            time.sleep(0.2)
+            if win32gui.GetForegroundWindow() != hwnd:
+                return False
+            win32clipboard.OpenClipboard()
+            try:
+                # This change was made by our copy gesture; restore it afterwards.
+                lease.sequence = win32clipboard.GetClipboardSequenceNumber()
+                allowed = {win32clipboard.CF_UNICODETEXT, win32clipboard.CF_TEXT,
+                           win32clipboard.CF_OEMTEXT, win32clipboard.CF_LOCALE}
+                format_id = win32clipboard.EnumClipboardFormats(0)
+                while format_id:
+                    if format_id not in allowed:
+                        return False
+                    format_id = win32clipboard.EnumClipboardFormats(format_id)
+                for format_id in (win32clipboard.CF_HDROP, win32clipboard.CF_DIB):
+                    if win32clipboard.IsClipboardFormatAvailable(format_id):
+                        return False
+                if win32clipboard.IsClipboardFormatAvailable(win32clipboard.CF_UNICODETEXT):
+                    return not bool(win32clipboard.GetClipboardData(win32clipboard.CF_UNICODETEXT))
+                return True
+            finally:
+                win32clipboard.CloseClipboard()
+        finally:
+            self._restore_clipboard(lease)
+
+    def _send_files_nt(self, contact_name, paths, hwnd):
+        outcome = {"ok": False, "stage": "prepare_files", "draft_left_open": False,
+                   "submission_attempted": False}
+        lease = ClipboardLease(win32clipboard)
+        try:
+            if win32gui.GetForegroundWindow() != hwnd or not self._find_and_click_input_box():
+                return {**outcome, "reason": "wechat_not_focused"}
+            if not self._input_is_empty(hwnd):
+                return {**outcome, "reason": "existing_draft_or_focus_changed"}
+            lease.set_files(paths)
+            if win32gui.GetForegroundWindow() != hwnd:
+                return {**outcome, "reason": "focus_changed_before_paste"}
+            pyautogui.hotkey('ctrl', 'v')
+            outcome.update(stage="confirm_files", draft_left_open=True)
+            time.sleep(0.6)
+            for _ in range(3):
+                foreground = win32gui.GetForegroundWindow()
+                if not self._is_owned_wechat_window(foreground, hwnd):
+                    return {**outcome, "reason": "focus_changed_after_paste"}
+                snapshot = wechat_ui.read_window(foreground)
+                button = wechat_ui.find_attachment_send_button(snapshot, contact_name)
+                if button is not None:
+                    # Exactly one submission attempt; never try Enter as a fallback.
+                    outcome["submission_attempted"] = True
+                    if not self._click_ocr_result(snapshot, button):
+                        return {**outcome, "submission_attempted": False, "reason": "preview_changed"}
+                    time.sleep(0.6)
+                    return {**outcome, "ok": True, "stage": "send_files", "draft_left_open": False}
+                time.sleep(0.3)
+            return {**outcome, "reason": "attachment_preview_not_confirmed"}
+        except Exception as exc:
+            return {**outcome, "reason": str(exc)}
+        finally:
+            self._restore_clipboard(lease)
+
+    async def send_files_message(self, contact_name, file_paths):
+        paths = validate_file_paths(file_paths)
+        result = {"ok": False, "contact_name": contact_name, "file_paths": paths,
+                  "delivery_verified": False, "submission_attempted": False}
+        version = self._detect_wechat_version()
+        if not self.is_nt_version:
+            return {**result, "stage": "version_check", "reason": "non_nt_version_skipped", "wechat_version": version}
+        hwnd = self._find_wechat_window()
+        if not hwnd or not self._activate_window(hwnd):
+            return {**result, "stage": "activate_window", "reason": "wechat_not_available"}
+        if not self._search_contact_nt(contact_name):
+            return {**result, "stage": "search_contact", "reason": getattr(self, "_last_search_error", None) or "search_failed"}
+        return {**result, **self._send_files_nt(contact_name, paths, hwnd)}
 
     def _send_text_nt(self, message: str) -> bool:
         try:
@@ -384,7 +486,7 @@ class WeChatController:
                 return result
             if not self._search_contact_nt(contact_name):
                 result["stage"] = "search_contact"
-                result["reason"] = "search_failed"
+                result["reason"] = getattr(self, "_last_search_error", None) or "search_failed"
                 return result
 
             if self._send_text_nt(message):

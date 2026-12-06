@@ -56,7 +56,7 @@ Content in the data directory is a **runtime copy**. User-created content (custo
 ## Maintenance
 
 MCP packages can run directly with the Nexts managed Python runtime. The
-[WeChat 0.1.0 integration](mcp/wechat/README.md) uses one `mcp.json` manifest,
+[WeChat 0.1.1 integration](mcp/wechat/README.md) uses one `mcp.json` manifest,
 `server.py`, and bundled Python dependencies. Installation verifies the ZIP and
 launches managed Python over stdio; no Node launcher, project Node dependency,
 user-side pip install, or upstream checkout is required. Clients need native
