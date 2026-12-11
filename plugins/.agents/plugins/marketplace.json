@@ -101,6 +101,18 @@
       "category": "Automation"
     },
     {
+      "name": "screen-context",
+      "source": {
+        "source": "local",
+        "path": "./plugins/screen-context"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "NONE"
+      },
+      "category": "Productivity"
+    },
+    {
       "name": "gmail",
       "source": {
         "source": "local",

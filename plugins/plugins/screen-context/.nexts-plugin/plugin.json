@@ -1,0 +1,130 @@
+{
+  "name": "screen-context",
+  "version": "1.1.0",
+  "description": "Let Nexts read what is on your screen: the text and controls of the window you are working in, and a screenshot when needed.",
+  "author": {
+    "name": "Nexts AI",
+    "email": "support@nexts.ai",
+    "url": "https://nexts.ai/"
+  },
+  "homepage": "https://nexts.ai/",
+  "repository": "https://nexts.ai/",
+  "license": "Nexts Proprietary",
+  "keywords": [
+    "screen",
+    "screen-reading",
+    "accessibility",
+    "windows",
+    "assistant"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Screen Context",
+    "shortDescription": "Let Nexts see the window you are working in",
+    "longDescription": "Nexts reads the window you are working in through Windows UI Automation: its title, controls, focused field and visible text, compacted to fit the model's context. Text-only and local models can use it. When text is not enough, Nexts can take a screenshot of that window for a vision model. Nexts' own windows are never read, password fields are never included, and password managers and credential prompts are withheld. Screen content is only sent to the model you selected, never to the account service. When it helps, Nexts can point at a spot on your screen with a temporary on-screen pointer; it never moves your mouse.",
+    "developerName": "Nexts AI",
+    "category": "Productivity",
+    "capabilities": [
+      "Read"
+    ],
+    "websiteURL": "https://nexts.ai/",
+    "privacyPolicyURL": "https://nexts.ai/policies/row-privacy-policy/",
+    "termsOfServiceURL": "https://nexts.ai/policies/row-terms-of-use/",
+    "logo": "./assets/app-icon.png",
+    "defaultPrompt": [
+      "What is this error on my screen and how do I fix it?",
+      "Summarize the document I have open",
+      "How do I do this in the app I'm using?",
+      "Show me where to click to do this"
+    ],
+    "brandColor": "#4648D4",
+    "screenshots": []
+  },
+  "tools": [
+    {
+      "name": "list_windows",
+      "description": "List the user's open application windows, topmost first. Nexts' own windows are excluded; windows marked sensitive cannot be read.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "requires_confirmation": false
+    },
+    {
+      "name": "read_screen",
+      "description": "Read the window the user is working in (or a window id from list_windows) as a compact UI tree: title, controls, focused field and visible text. The element marked origin is where the user's focus is. Fast and cheap; works with text-only models. Call it again whenever you need the current state, since the screen changes.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "window_id": {
+            "type": "integer",
+            "description": "Window id from list_windows. Omit to read the topmost application window."
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "small",
+              "balanced",
+              "large"
+            ],
+            "default": "balanced",
+            "description": "Size budget: small (~1k tokens), balanced (~4k), large (~10k) for long documents."
+          },
+          "include_bounds": {
+            "type": "boolean",
+            "default": false,
+            "description": "Add screen pixel boxes (x,y,width,height) to each element."
+          }
+        }
+      },
+      "requires_confirmation": false
+    },
+    {
+      "name": "look_at_screen",
+      "description": "Take a screenshot of the window the user is working in (or a window id from list_windows) for visual inspection. Use when the tree from read_screen is empty or the content is visual (images, charts, canvas, games, video). Requires a vision-capable model.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "window_id": {
+            "type": "integer",
+            "description": "Window id from list_windows. Omit to capture the topmost application window."
+          }
+        }
+      },
+      "requires_confirmation": false
+    },
+    {
+      "name": "point_at",
+      "description": "Show the user where something is on their screen: a pointer with a short label appears over that spot for a few seconds. It never moves the user's mouse or clicks. Point at an element id from the latest read_screen result, or at x/y (0-1000 across the width/height) of the latest look_at_screen image.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "element_id": {
+            "type": "integer",
+            "description": "Element id from the latest read_screen result (e.g. 4 for <Button id=4>)."
+          },
+          "x": {
+            "type": "number",
+            "description": "Horizontal position, 0 (left edge) to 1000 (right edge) of the window. Use with y when there is no element id."
+          },
+          "y": {
+            "type": "number",
+            "description": "Vertical position, 0 (top) to 1000 (bottom) of the window."
+          },
+          "window_id": {
+            "type": "integer",
+            "description": "Window id from list_windows. Omit for the window last read."
+          },
+          "label": {
+            "type": "string",
+            "description": "A few words shown next to the pointer, in the user's language, e.g. \"Click Insert\"."
+          }
+        },
+        "required": [
+          "label"
+        ]
+      },
+      "requires_confirmation": false
+    }
+  ]
+}

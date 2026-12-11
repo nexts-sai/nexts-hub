@@ -14,7 +14,7 @@
       "path": "./plugins/plugins",
       "registry": "./plugins/.agents/plugins/marketplace.json",
       "installTo": "plugins",
-      "hash": "sha256:9c00759ca2cee075f687adf6011e3e1d727ca517196694cb80750eb5a5a16178"
+      "hash": "sha256:5f2df10709a976111bdb0dc014dfb9c5bfbddd6a6ea2f48fb1dc80385a8535e2"
     },
     "assistants": {
       "version": 4,
