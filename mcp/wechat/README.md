@@ -1,6 +1,11 @@
-# WeChat MCP 0.1.1
+# WeChat MCP 0.1.2
 
 Windows-only WeChat text, image, and file messaging through the signed-in desktop client.
+
+After opening a chat, version 0.1.2 reuses the focused message editor for
+pasting. If the focus needs to move, it checks the chat heading and locates the
+typing area above the toolbar at the current display scale. If the window or
+focus changes before submission, the tool stops and reports the affected step.
 
 Install from the Nexts MCP catalog using a client with native Python MCP package
 support. Its single `mcp.json` manifest declares `runtime.engine: "python"` and

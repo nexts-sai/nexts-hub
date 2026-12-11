@@ -53,6 +53,19 @@ def file_transfer_chat_visible(snapshot, result_left):
                for line in snapshot["lines"])
 
 
+def chat_heading_matches(snapshot, contact, editor_screen_left):
+    """Match a heading aligned with the chat pane, excluding the search/sidebar."""
+    names = FILE_TRANSFER_NAMES if is_file_transfer(contact) else {normalized(contact)}
+    left = (editor_screen_left - snapshot["bounds"][0]) * snapshot["scale"]
+    for line in sorted(snapshot["lines"], key=lambda item: item["top"]):
+        height = max(1, line["bottom"] - line["top"])
+        if line["top"] > min(snapshot["height"] * 0.15, height * 6) or abs(line["left"] - left) > height * 2:
+            continue
+        text = normalized(line["text"])
+        return text in names or re.sub(r"[（(]\d+[)）]$", "", text) in names
+    return False
+
+
 def find_attachment_send_button(snapshot, contact):
     """Require a recipient-labelled confirmation with both Send and Cancel."""
     target = normalized(contact)

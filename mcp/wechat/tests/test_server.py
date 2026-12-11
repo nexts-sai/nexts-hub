@@ -50,7 +50,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
     async def test_notifications_have_no_reply_and_ping_is_supported(self):
         self.assertIsNone(await self.server.handle_request({"jsonrpc": "2.0", "method": "notifications/initialized"}))
         self.assertEqual((await self.request("ping"))["result"], {})
-        self.assertEqual((await self.request("initialize"))["result"]["serverInfo"]["version"], "0.1.1")
+        self.assertEqual((await self.request("initialize"))["result"]["serverInfo"]["version"], "0.1.2")
 
     async def test_status_and_tool_discovery_do_not_send(self):
         tools = (await self.request("tools/list"))["result"]["tools"]

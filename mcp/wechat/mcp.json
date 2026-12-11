@@ -19,7 +19,7 @@
   "auth_types": [
     "no_auth"
   ],
-  "version": "0.1.1",
+  "version": "0.1.2",
   "min_nexts_version": "0.3.1",
   "kernel_api": "mcp-2025-03-26",
   "transport": "stdio",
@@ -132,7 +132,7 @@
   "platforms": [
     "windows"
   ],
-  "package_url": "https://s.nexts.cc/extend/mcp/wechat/0.1.1/wechat-0.1.1-python-3ac327b8fd159fd5.zip",
-  "package_sha256": "3ac327b8fd159fd58059ed537414634085326229fd731206123cbf60c3be93c1",
-  "package_size_bytes": 7402875
+  "package_url": "https://s.nexts.cc/extend/mcp/wechat/0.1.2/wechat-0.1.2-python-ed47fcd1da906adf.zip",
+  "package_sha256": "ed47fcd1da906adff59d5db4f3a3079d3d40f24b174f86589ea030b249df2a0a",
+  "package_size_bytes": 14651439
 }

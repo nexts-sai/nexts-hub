@@ -1,4 +1,4 @@
-"""Nexts WeChat MCP 0.1.1. Desktop actions remain local to this process."""
+"""Nexts WeChat MCP 0.1.2. Desktop actions remain local to this process."""
 import asyncio
 import json
 import logging
@@ -10,7 +10,7 @@ import struct
 import sys
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 PROTOCOL = "2025-03-26"
 LOG = logging.getLogger("nexts.wechat")
 _dll_directories = []

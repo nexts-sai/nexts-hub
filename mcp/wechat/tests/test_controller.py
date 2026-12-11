@@ -23,6 +23,9 @@ class ControllerTests(unittest.TestCase):
         self.controller._find_wechat_window = Mock(return_value=123)
         self.controller._paste_text_via_clipboard = Mock(return_value="previous")
         self.controller._restore_clipboard = Mock()
+        focus = patch.object(self.module.wechat_composer, "focus_editor")
+        self.focus_editor = focus.start()
+        self.addCleanup(focus.stop)
 
     def test_version_comes_from_the_main_windows_process(self):
         self.modules["win32process"].GetWindowThreadProcessId.return_value = (0, 42)
@@ -35,21 +38,49 @@ class ControllerTests(unittest.TestCase):
     def test_search_popup_is_failure_not_permission_to_type_a_message(self):
         self.modules["win32gui"].GetForegroundWindow.side_effect = [123, 999]
         with patch.object(self.module.time, "sleep"):
-            self.assertFalse(self.controller._search_contact_nt("文件传输助手"))
+            self.assertFalse(self.controller._search_contact_nt("文件传输助手", 123))
         self.controller._restore_clipboard.assert_called_once_with("previous")
 
     def test_focus_loss_before_paste_does_not_submit_text(self):
-        self.modules["win32gui"].GetForegroundWindow.side_effect = [123, 999]
-        self.controller._find_and_click_input_box = Mock(return_value=True)
-        self.assertFalse(self.controller._send_text_nt("hello"))
+        self.focus_editor.side_effect = self.module.wechat_composer.ComposerUnavailable("wechat_not_focused")
+        result = self.controller._send_text_nt("contact", "hello", 123)
+        self.assertEqual(result, {"ok": False, "stage": "focus_input", "reason": "wechat_not_focused"})
         self.controller._paste_text_via_clipboard.assert_not_called()
+        self.modules["pyautogui"].press.assert_not_called()
+
+    def test_text_pastes_into_the_focused_editor_and_submits_once(self):
+        del self.controller._paste_text_via_clipboard
+        with patch.object(self.module, "ClipboardLease") as lease, patch.object(self.module.time, "sleep"):
+            result = self.controller._send_text_nt("contact", "hello", 123)
+        self.assertTrue(result["ok"])
+        lease.return_value.set_text.assert_called_once_with("hello")
+        self.assertEqual(self.modules["pyautogui"].hotkey.call_args_list, [call("ctrl", "a"), call("ctrl", "v")])
+        self.modules["pyautogui"].press.assert_called_once_with("enter")
+        self.modules["pyautogui"].click.assert_not_called()
+        self.controller._restore_clipboard.assert_called_once_with(lease.return_value)
+
+    def test_focus_lost_after_paste_leaves_the_draft_unsubmitted(self):
+        self.focus_editor.return_value.focused.return_value = False
+        result = self.controller._send_text_nt("contact", "hello", 123)
+        self.assertEqual(result["reason"], "focus_changed_before_submit")
+        self.modules["pyautogui"].press.assert_not_called()
+        self.controller._restore_clipboard.assert_called_once_with("previous")
+
+    def test_focus_lost_before_ctrl_v_restores_clipboard_without_pasting(self):
+        del self.controller._paste_text_via_clipboard
+        self.focus_editor.return_value.focused.side_effect = [True, False]
+        with patch.object(self.module, "ClipboardLease") as lease:
+            result = self.controller._send_text_nt("contact", "hello", 123)
+        self.assertEqual(result["reason"], "focus_changed_before_paste")
+        self.controller._restore_clipboard.assert_any_call(lease.return_value)
+        self.assertNotIn(call("ctrl", "v"), self.modules["pyautogui"].hotkey.call_args_list)
         self.modules["pyautogui"].press.assert_not_called()
 
     def test_file_transfer_search_selects_functions_without_pressing_enter(self):
         self.modules["win32gui"].GetForegroundWindow.return_value = 123
         self.controller._select_file_transfer_function = Mock(return_value=True)
         with patch.object(self.module.time, "sleep"):
-            self.assertTrue(self.controller._search_contact_nt("文件传输助手"))
+            self.assertTrue(self.controller._search_contact_nt("文件传输助手", 123))
         self.controller._select_file_transfer_function.assert_called_once_with(123)
         self.assertNotIn(call("enter"), self.modules["pyautogui"].press.call_args_list)
 
@@ -62,12 +93,11 @@ class ControllerTests(unittest.TestCase):
     def test_ordinary_contact_search_still_uses_enter(self):
         self.modules["win32gui"].GetForegroundWindow.return_value = 123
         with patch.object(self.module.time, "sleep"):
-            self.assertTrue(self.controller._search_contact_nt("safran"))
+            self.assertTrue(self.controller._search_contact_nt("safran", 123))
         self.assertIn(call("enter"), self.modules["pyautogui"].press.call_args_list)
 
     def prepare_file_send(self):
         self.modules["win32gui"].GetForegroundWindow.return_value = 123
-        self.controller._find_and_click_input_box = Mock(return_value=True)
         self.controller._input_is_empty = Mock(return_value=True)
         self.controller._is_owned_wechat_window = Mock(return_value=True)
         self.controller._click_ocr_result = Mock(return_value=True)

@@ -37,7 +37,7 @@ Declare the package launch settings in its `runtime` object:
 ```json
 {
   "id": "wechat",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "platforms": ["windows"],
   "runtime": {
     "engine": "python",

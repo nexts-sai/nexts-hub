@@ -18,6 +18,7 @@ import win32gui
 import win32clipboard
 import win32process
 from wechat_clipboard import ClipboardLease, validate_file_paths
+import wechat_composer
 import wechat_ui
 
 class WeChatController:
@@ -179,47 +180,16 @@ class WeChatController:
             self.logger.error(f"Failed to activate window: {e}")
             return False
 
-    def _find_and_click_input_box(self) -> bool:
-        try:
-            hwnd = self._find_wechat_window()
-            if not hwnd:
-                self.logger.error("WeChat window not found")
-                return False
-
-            rect = win32gui.GetWindowRect(hwnd)
-            window_left, window_top, window_right, window_bottom = rect
-            window_width = window_right - window_left
-
-            input_positions = [
-                (window_left + window_width // 2, window_bottom - 80),
-                (window_left + window_width // 2, window_bottom - 120),
-                (window_left + window_width // 3, window_bottom - 100),
-                (window_left + window_width * 2 // 3, window_bottom - 100),
-                (pyautogui.size()[0] // 2, int(pyautogui.size()[1] * 0.85)),
-            ]
-
-            for click_x, click_y in input_positions:
-                try:
-                    pyautogui.click(int(click_x), int(click_y))
-                    time.sleep(0.4)
-                    return True
-                except Exception:
-                    continue
-
-            self.logger.error("All input box positions failed")
-            return False
-        except Exception as e:
-            self.logger.error(f"Failed to locate input box: {e}")
-            return False
-
-    def _paste_text_via_clipboard(self, text: str) -> ClipboardLease:
+    def _paste_text_via_clipboard(self, text: str, editor=None) -> ClipboardLease:
         lease = ClipboardLease(win32clipboard)
         lease.set_text(text)
         try:
+            if editor is not None and not editor.focused():
+                raise wechat_composer.ComposerUnavailable("focus_changed_before_paste")
+            # Pasting replaces the selected draft; no separate Delete is needed.
             pyautogui.hotkey('ctrl', 'a')
-            time.sleep(0.12)
-            pyautogui.press('delete')
-            time.sleep(0.25)
+            if editor is not None and not editor.focused():
+                raise wechat_composer.ComposerUnavailable("focus_changed_before_paste")
             pyautogui.hotkey('ctrl', 'v')
             time.sleep(0.6)
             return lease
@@ -243,9 +213,8 @@ class WeChatController:
             self.logger.error(f"Failed to input text via clipboard: {e}")
             return False
 
-    def _search_contact_nt(self, contact_name: str) -> bool:
+    def _search_contact_nt(self, contact_name: str, hwnd: int) -> bool:
         # Double check focus before typing
-        hwnd = self._find_wechat_window()
         if not hwnd or win32gui.GetForegroundWindow() != hwnd:
              self.logger.error("WeChat not focused, aborting search")
              return False
@@ -356,12 +325,11 @@ class WeChatController:
                    "submission_attempted": False}
         lease = ClipboardLease(win32clipboard)
         try:
-            if win32gui.GetForegroundWindow() != hwnd or not self._find_and_click_input_box():
-                return {**outcome, "reason": "wechat_not_focused"}
+            editor = wechat_composer.focus_editor(hwnd, contact_name, pyautogui.click)
             if not self._input_is_empty(hwnd):
                 return {**outcome, "reason": "existing_draft_or_focus_changed"}
             lease.set_files(paths)
-            if win32gui.GetForegroundWindow() != hwnd:
+            if not editor.focused():
                 return {**outcome, "reason": "focus_changed_before_paste"}
             pyautogui.hotkey('ctrl', 'v')
             outcome.update(stage="confirm_files", draft_left_open=True)
@@ -396,62 +364,31 @@ class WeChatController:
         hwnd = self._find_wechat_window()
         if not hwnd or not self._activate_window(hwnd):
             return {**result, "stage": "activate_window", "reason": "wechat_not_available"}
-        if not self._search_contact_nt(contact_name):
-            return {**result, "stage": "search_contact", "reason": getattr(self, "_last_search_error", None) or "search_failed"}
-        return {**result, **self._send_files_nt(contact_name, paths, hwnd)}
-
-    def _send_text_nt(self, message: str) -> bool:
         try:
-            hwnd = self._find_wechat_window()
-            if not hwnd or win32gui.GetForegroundWindow() != hwnd:
-                return False
-            if not self._find_and_click_input_box():
-                # 尝试再次寻找
-                time.sleep(0.5)
-                if not self._find_and_click_input_box():
-                    return False
+            with wechat_composer.physical_pixels():
+                if not self._search_contact_nt(contact_name, hwnd):
+                    return {**result, "stage": "search_contact", "reason": getattr(self, "_last_search_error", None) or "search_failed"}
+                return {**result, **self._send_files_nt(contact_name, paths, hwnd)}
+        except wechat_composer.ComposerUnavailable as exc:
+            return {**result, "stage": "focus_input", "reason": str(exc)}
 
-            if win32gui.GetForegroundWindow() != hwnd:
-                return False
-            original_data = self._paste_text_via_clipboard(message)
-            if win32gui.GetForegroundWindow() != hwnd:
-                self._restore_clipboard(original_data)
-                return False
-
-            try:
-                pyautogui.press('enter')
-                time.sleep(0.6)
-                # 尝试恢复剪贴板，但失败不影响发送结果
-                try:
-                    self._restore_clipboard(original_data)
-                except Exception:
-                    pass
-                return True
-            except Exception:
-                try:
-                    pyautogui.hotkey('ctrl', 'enter')
-                    time.sleep(0.6)
-                    # 尝试恢复剪贴板，但失败不影响发送结果
-                    try:
-                        self._restore_clipboard(original_data)
-                    except Exception:
-                        pass
-                    return True
-                except Exception:
-                    try:
-                        pyautogui.hotkey('alt', 's')
-                        time.sleep(0.6)
-                        # 尝试恢复剪贴板，但失败不影响发送结果
-                        try:
-                            self._restore_clipboard(original_data)
-                        except Exception:
-                            pass
-                        return True
-                    except Exception:
-                        return False
+    def _send_text_nt(self, contact_name: str, message: str, hwnd: int) -> Dict[str, Any]:
+        original_data = None
+        try:
+            editor = wechat_composer.focus_editor(hwnd, contact_name, pyautogui.click)
+            original_data = self._paste_text_via_clipboard(message, editor)
+            if not editor.focused():
+                return {"ok": False, "stage": "send_text", "reason": "focus_changed_before_submit"}
+            pyautogui.press('enter')
+            time.sleep(0.6)
+            return {"ok": True, "stage": "send_text", "reason": None}
+        except wechat_composer.ComposerUnavailable as exc:
+            return {"ok": False, "stage": "focus_input", "reason": str(exc)}
         except Exception as e:
             self.logger.error(f"Failed to send text in NT: {e}")
-            return False
+            return {"ok": False, "stage": "send_text", "reason": "send_failed"}
+        finally:
+            self._restore_clipboard(original_data)
 
     async def send_text_message(self, contact_name: str, message: str) -> Dict[str, Any]:
         """向指定联系人发送文本消息。"""
@@ -484,21 +421,14 @@ class WeChatController:
                 result["stage"] = "activate_window"
                 result["reason"] = "failed_to_activate_window"
                 return result
-            if not self._search_contact_nt(contact_name):
-                result["stage"] = "search_contact"
-                result["reason"] = getattr(self, "_last_search_error", None) or "search_failed"
-                return result
-
-            if self._send_text_nt(message):
-                result["ok"] = True
-                result["stage"] = "send_text"
-                result["reason"] = None
-                return result
-
-            result["stage"] = "send_text"
-            result["reason"] = "send_failed"
-            return result
-
+            with wechat_composer.physical_pixels():
+                if not self._search_contact_nt(contact_name, hwnd):
+                    result["stage"] = "search_contact"
+                    result["reason"] = getattr(self, "_last_search_error", None) or "search_failed"
+                    return result
+                return {**result, **self._send_text_nt(contact_name, message, hwnd)}
+        except wechat_composer.ComposerUnavailable as exc:
+            return {**result, "stage": "focus_input", "reason": str(exc)}
         except Exception as e:
             self.logger.error(f"Error sending message: {e}")
             result["stage"] = result["stage"] or "exception"
